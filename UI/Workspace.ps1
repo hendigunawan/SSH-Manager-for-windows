@@ -186,7 +186,7 @@ function Set-WorkspacePage {
 }
 
 function Invoke-WorkspaceNavigation {
-    param([ValidateSet('Connections','Layout','Scp','ScpActivity','Editor','Rdp','Vpn','Settings')][string]$Page)
+    param([ValidateSet('Connections','Layout','Scp','ScpBatch','ScpActivity','Editor','Rdp','Vpn','Settings')][string]$Page)
     if ($null -ne $script:WorkspaceState.ActiveFeature) {
         if ($Page -eq $script:WorkspaceState.ActiveFeature.Page) { return }
         if (Test-WorkspaceCanLeave) { Complete-WorkspaceFeature -Destination $Page }
@@ -203,7 +203,8 @@ function Invoke-WorkspaceNavigation {
                 'Layout' { Set-WorkspacePage 'Layout' }
                 'ScpActivity' { Set-WorkspacePage 'ScpActivity' }
                 'Rdp' { Set-WorkspacePage 'Rdp' }
-                'Scp' { Show-ScpDialog }
+                'Scp' { Show-ScpExplorer }
+                'ScpBatch' { Show-ScpDialog }
                 'Editor' { Show-RemoteTextEditor }
                 'Vpn' { Show-VpnManager }
                 'Settings' { Show-SettingsDialog }
@@ -345,6 +346,7 @@ function Show-HostRowMenu {
         @{Action='Rdp';Header='Connect RDP';Icon=[char]0xE7F4;Show=$hasRdp},
         @{Action='TestRdp';Header='Test RDP';Icon=[char]0xE701;Show=$hasRdp},
         @{Action='Scp';Header='SCP Transfer';Icon=[char]0xE8B7;Show=$hasSsh},
+        @{Action='WinScp';Header='Open with WinSCP';Icon=[char]0xE8DA;Show=$hasSsh},
         @{Action='Editor';Header='Remote Editor';Icon=[char]0xE70F;Show=$hasSsh},
         @{Action='-';Show=$true},
         @{Action='Edit';Header='Edit host';Icon=[char]0xE70F;Show=$true},

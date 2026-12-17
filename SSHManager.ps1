@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 
 $script:ApplicationRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $script:AppVersion = (Get-Content -LiteralPath (Join-Path $script:ApplicationRoot 'VERSION') -Raw -ErrorAction SilentlyContinue)
-if ([string]::IsNullOrWhiteSpace($script:AppVersion)) { $script:AppVersion = '1.10.0' } else { $script:AppVersion = $script:AppVersion.Trim() }
+if ([string]::IsNullOrWhiteSpace($script:AppVersion)) { $script:AppVersion = '1.11.0' } else { $script:AppVersion = $script:AppVersion.Trim() }
 Import-Module (Join-Path $script:ApplicationRoot 'Modules\SSHManager.Core.psm1') -Force
 $script:Paths = Get-SSHManagerPaths -ApplicationRoot $script:ApplicationRoot
 Initialize-SSHManagerData -Paths $script:Paths
@@ -27,6 +27,7 @@ $script:ScpStatusTimer = $null
 . (Join-Path $script:ApplicationRoot 'UI\Workspace.ps1')
 . (Join-Path $script:ApplicationRoot 'UI\RemoteEditor.ps1')
 . (Join-Path $script:ApplicationRoot 'UI\RdpManager.ps1')
+. (Join-Path $script:ApplicationRoot 'UI\ScpExplorer.ps1')
 
 $createdNew = $false
 $script:SingleInstanceMutex = New-Object Threading.Mutex($true, 'Local\ProperSSHManager.MainWindow', [ref]$createdNew)
@@ -948,6 +949,22 @@ function Invoke-HostRowAction {
             'Rdp' { Start-RdpLaunchBatch -Hosts @($hostEntry) -VpnOverride $vpnOverride }
             'TestRdp' { Test-RdpHosts -Hosts @($hostEntry) }
             'Scp' { $script:WorkspaceState.NavigationHosts = @($hostEntry); Invoke-WorkspaceNavigation 'Scp' }
+            'WinScp' {
+                $winScp = Get-SSHManagerWinScpPath -Configured ([string]$script:Config.App.WinScpPath)
+                if (-not $winScp) {
+                    # Portable or custom installs: ask once, remember in config.
+                    $picker = New-Object Microsoft.Win32.OpenFileDialog
+                    $picker.Title = 'WinSCP tidak ditemukan otomatis. Pilih WinSCP.exe'
+                    $picker.Filter = 'WinSCP|WinSCP.exe|Program (*.exe)|*.exe'
+                    if (-not $picker.ShowDialog($script:MainWindow)) { return }
+                    $winScp = $picker.FileName
+                    $script:Config.App.WinScpPath = $winScp
+                    Save-CurrentConfig
+                }
+                Ensure-SSHManagerVpnForHost -HostEntry $hostEntry
+                Start-Process -FilePath $winScp -ArgumentList (Join-WindowsCommandLine -Arguments (New-SSHManagerWinScpArguments -HostEntry $hostEntry))
+                Set-Status ('WinSCP dibuka untuk {0}.' -f $hostEntry.Name) '#34D399'
+            }
             'Editor' { $script:WorkspaceState.NavigationHosts = @($hostEntry); Invoke-WorkspaceNavigation 'Editor' }
             'Edit' { Edit-Host -HostEntry $hostEntry }
             'Duplicate' { Duplicate-Host -HostEntry $hostEntry }
@@ -1856,7 +1873,8 @@ function Show-ScpDialog {
         })
         (Get-NamedControl $d 'SelectAllNodesButton').Add_Click({ foreach ($row in $nodeRows) { $row.IsChecked=$true };$nodeList.Items.Refresh();& $refreshScpSelection })
         (Get-NamedControl $d 'ClearNodesButton').Add_Click({ foreach ($row in $nodeRows) { $row.IsChecked=$false };$nodeList.Items.Refresh();& $refreshScpSelection })
-        (Get-NamedControl $d 'CancelButton').Add_Click({ Invoke-WorkspaceNavigation 'Connections' })
+        # The batch form is opened from the SCP explorer; "Kembali" returns there.
+        (Get-NamedControl $d 'CancelButton').Add_Click({ if (Test-WorkspaceCanLeave) { Complete-WorkspaceFeature -Destination 'Scp' } })
         (Get-NamedControl $d 'ActivityButton').Add_Click({ Invoke-WorkspaceNavigation 'ScpActivity' })
         & $refreshScpSelection
 
@@ -2145,7 +2163,9 @@ try {
         }
         $doubleClickSelection = @(Get-SelectedHostEntries)
         if ($doubleClickSelection.Count -eq 1) {
-            Connect-SelectedHosts
+            # SSH hosts open SSH; RDP-only hosts open RDP instead of failing with "tidak memiliki SSH".
+            if (Test-SSHManagerSshEnabled $doubleClickSelection[0]) { Connect-SelectedHosts }
+            elseif (Test-SSHManagerRdpEnabled $doubleClickSelection[0]) { Start-RdpLaunchBatch -Hosts $doubleClickSelection -VpnOverride ([string]$script:VpnOverride.SelectedValue) }
         }
     })
     $script:LayoutCombo.Add_SelectionChanged({

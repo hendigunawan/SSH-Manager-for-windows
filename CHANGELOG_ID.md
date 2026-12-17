@@ -2,6 +2,17 @@
 
 **Language:** [English](CHANGELOG.md) | **Bahasa Indonesia**
 
+## 1.11.0 — 2026-12-17
+
+- **SCP Transfer kini file manager dua panel seperti WinSCP**: folder lokal di kiri, folder server di kanan, dengan kolom ukuran dan tanggal, navigasi folder, folder baru, rename, hapus (lokal ke Recycle Bin, server dengan konfirmasi), tombol **Upload**/**Download**, drag and drop antar panel dan dari Windows Explorer, serta tombol ala WinSCP (`Enter`, `Backspace`, `F2`, `F5`, `F7`, `Delete`). Listing server berjalan tanpa membekukan jendela. Form multi-node lama tetap tersedia lewat **Batch multi-node...**.
+- Transfer di explorer tidak lagi membuka Windows Terminal. Transfer berjalan di aplikasi sebagai stream `tar` lewat satu koneksi SSH, dengan popup progres (persen, ukuran, kecepatan) dan tombol **Batal**. Transfer batch multi-node tetap memakai `scp.exe` di Windows Terminal.
+- Double-click file di panel server explorer membuka editor remote sebagai popup di atas halaman SCP (Esc atau tutup untuk kembali; perubahan yang belum disimpan akan ditanyakan). Listing server dicoba ulang hingga 3 kali bila koneksi SSH putus saat dibuka (exit 255).
+- Copy, cut, dan paste di SCP explorer (`Ctrl+C` / `Ctrl+X` / `Ctrl+V` atau klik kanan). Paste masuk ke folder yang sedang dibuka panel itu: di panel yang sama menyalin atau memindahkan ke sana (copy tidak pernah menimpa, nama bentrok menjadi `nama - copy.ext`; pindah menolak nama yang sudah ada); di panel seberang menjadi upload atau download.
+- **Open with WinSCP** kini juga mencari WinSCP lewat registry, App Paths, dan WinSCP yang sedang berjalan. Bila tetap tidak ketemu (versi portable), aplikasi meminta `WinSCP.exe` sekali dan mengingat path-nya di `App.WinScpPath`.
+- Double-click host di Connections kini membuka RDP untuk host yang hanya RDP (sebelumnya gagal dengan "Host yang dipilih tidak memiliki SSH"). Host SSH tetap membuka SSH.
+- RDP langsung terbuka tanpa peringatan "Caution: Unknown remote connection". Aplikasi tidak lagi memberikan file `.rdp` ke `mstsc`; username RDP diisi otomatis lewat nilai registry `UsernameHint` milik mstsc. Redirect clipboard, printer, dan smart card mengikuti pengaturan bawaan Remote Desktop Anda.
+- Menambahkan **Open with WinSCP** di menu **...** untuk host SSH. VPN host disambungkan dulu, lalu WinSCP dibuka via SFTP dengan user, port, dan private key host. WinSCP sendiri yang meminta password; password tidak pernah dimasukkan ke command line.
+
 ## 1.10.0 — 2026-10-23
 
 - Memperbaiki crash saat memakai menu **...** pada Connections (`Exception calling "ShowDialog"… The property 'SelectedItem' cannot be found on this object`). Menu membuat handler dengan `GetNewClosure()` sehingga `$script:HostGrid` bernilai `$null`, serta memanggil fungsi yang tidak ada atau mengabaikan baris yang diklik. Kini setiap aksi mencari host berdasarkan ID dan menargetkan baris yang diklik.

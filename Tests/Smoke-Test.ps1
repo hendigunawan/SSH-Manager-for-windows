@@ -35,6 +35,9 @@ $requiredFiles = @(
     'UI\Theme.xaml',
     'UI\Sidebar.xaml',
     'UI\ScpTransfer.xaml',
+    'UI\ScpExplorer.xaml',
+    'UI\ScpExplorer.ps1',
+    'Modules\SSHManager.RemoteFiles.ps1',
     'UI\Workspace.ps1',
     'UI\WorkspaceModel.ps1',
     'Install.ps1',
@@ -153,7 +156,7 @@ try {
     $uninstallerSource = Get-Content -LiteralPath (Join-Path $applicationRoot 'Uninstall.ps1') -Raw -Encoding UTF8
     $coreSource = Get-Content -LiteralPath (Join-Path $applicationRoot 'Modules\SSHManager.Core.psm1') -Raw -Encoding UTF8
 
-    if ($version -ne '1.10.0') { throw "VERSION tidak sesuai: $version" }
+    if ($version -ne '1.11.0') { throw "VERSION tidak sesuai: $version" }
     if ($installerSource -notmatch "closeOnExit\s+=\s+'always'") { throw 'Profil Windows Terminal belum memakai closeOnExit=always.' }
     if ($installerSource -notmatch "keys\s+=\s+'ctrl\+shift\+f12'") { throw 'Shortcut Windows Terminal belum terdaftar.' }
     if ($installerSource -notmatch "Hotkey\s+=\s+'CTRL\+ALT\+S'") { throw 'Shortcut Windows global belum terdaftar.' }

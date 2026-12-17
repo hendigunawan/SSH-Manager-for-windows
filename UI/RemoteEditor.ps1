@@ -1,7 +1,11 @@
 ﻿function Show-RemoteTextEditor {
+    # -AsDialog: the same editor in a modal popup over the current page (used by the SCP explorer double-click).
+    param($HostEntry = $null, [string]$RemotePath = '', [switch]$AsDialog)
     # The editor talks to the server over SSH, so RDP-only hosts are not offered.
     $editorHosts = @($script:Config.Hosts | Where-Object { Test-SSHManagerSshEnabled $_ } | Sort-Object Name)
-    $preferredHosts = @(Get-WorkspacePreferredHosts)
+    $preferredHosts = @(if ($null -ne $HostEntry) { $HostEntry } else { Get-WorkspacePreferredHosts })
+    $editorDialog = $null
+    $editorOwner = $script:MainWindow
     if ($editorHosts.Count -eq 0) { Show-Warning 'Tambahkan host SSH terlebih dahulu untuk mengedit file remote.'; return }
 
     $editorView = Read-WorkspaceView (Get-Content -LiteralPath (Join-Path $script:ApplicationRoot 'UI\RemoteEditor.xaml') -Raw -Encoding UTF8)
@@ -102,7 +106,7 @@
     $confirmEditorChanges = {
         if (-not $editorState.Dirty) { return $true }
         $unsavedWindow = Read-XamlWindow (Get-Content -LiteralPath (Join-Path $script:ApplicationRoot 'UI\UnsavedChanges.xaml') -Raw -Encoding UTF8)
-        $unsavedWindow.Owner = $script:MainWindow
+        $unsavedWindow.Owner = $editorOwner
         $unsavedWindow.Tag = 'Cancel'
         (Get-NamedControl $unsavedWindow 'UnsavedFileText').Text = '{0} • {1}' -f $editorState.HostEntry.Name,$editorState.RemoteFile.path
         (Get-NamedControl $unsavedWindow 'ConfirmSaveButton').Add_Click({ $unsavedWindow.Tag='Save'; $unsavedWindow.DialogResult=$true })
@@ -174,7 +178,7 @@
                 $slash = $editorState.RemoteFile.path.LastIndexOf('/')
                 if ($slash -gt 0) { $initialPath=$editorState.RemoteFile.path.Substring(0,$slash) } else { $initialPath='/' }
             }
-            $selection = Show-RemotePathPicker -Owner $script:MainWindow -HostEntry $editorState.HostEntry -InitialPath $initialPath -FilesOnly
+            $selection = Show-RemotePathPicker -Owner $editorOwner -HostEntry $editorState.HostEntry -InitialPath $initialPath -FilesOnly
             if ($null -eq $selection) { & $setEditorStatus 'Pemilihan file dibatalkan. Isi editor tetap tersedia.' }
         }
         catch { & $setEditorStatus ('Gagal memilih file: ' + $_.Exception.Message) '#F87171' }
@@ -190,7 +194,7 @@
             $localPicker.Filter = 'Semua file (*.*)|*.*'
             $suggested = [string]$editorState.RemoteFile.path
             $localPicker.FileName = ($suggested.Substring($suggested.LastIndexOf('/')+1) -replace '[<>:"/\\|?*\x00-\x1F]','_')
-            if ($localPicker.ShowDialog($script:MainWindow)) {
+            if ($localPicker.ShowDialog($editorOwner)) {
                 $localBytes = ConvertTo-SSHManagerTextBytes -Document $editorState.Document -Text $editorControls.EditorBox.Text -LineEnding ([string]$editorControls.LineEndingCombo.SelectedItem)
                 [IO.File]::WriteAllBytes($localPicker.FileName,$localBytes)
                 & $setEditorStatus ('Salinan lokal tersimpan: {0}. File remote belum diubah oleh tindakan ini.' -f $localPicker.FileName) '#22C55E'
@@ -254,5 +258,30 @@
     }
     & $refreshEditorUi
     if (Get-Command Initialize-EditorLineGutter -ErrorAction SilentlyContinue) { Initialize-EditorLineGutter -Window $editorView }
-    [void](Show-WorkspaceFeature -View $editorView -Page 'Editor' -CanLeave $canLeaveEditor)
+    if (-not $AsDialog) {
+        [void](Show-WorkspaceFeature -View $editorView -Page 'Editor' -CanLeave $canLeaveEditor)
+        return
+    }
+    $editorDialog = New-Object Windows.Window
+    $editorDialog.Title = 'Edit file - {0}' -f $RemotePath
+    $editorDialog.Content = $editorView
+    $editorDialog.Background = $editorView.Background
+    if ($null -eq $editorDialog.Background) { $editorDialog.Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#0B1220') }
+    $editorDialog.ShowInTaskbar = $false
+    $editorDialog.WindowStartupLocation = [Windows.WindowStartupLocation]::CenterOwner
+    if ($script:MainWindow -is [Windows.Window] -and $script:MainWindow.IsVisible) {
+        $editorDialog.Owner = $script:MainWindow
+        $editorDialog.Width = [Math]::Max(800, $script:MainWindow.ActualWidth * 0.85)
+        $editorDialog.Height = [Math]::Max(560, $script:MainWindow.ActualHeight * 0.85)
+    }
+    else { $editorDialog.Width = 1000; $editorDialog.Height = 700 }
+    $editorOwner = $editorDialog
+    # Same leave rule as the page: never while busy, ask about unsaved changes.
+    $editorDialog.Add_Closing({ param($sender, $closingArgs) if (-not (& $canLeaveEditor)) { $closingArgs.Cancel = $true } })
+    $editorDialog.Add_PreviewKeyDown({ param($sender, $keyArgs) if ($keyArgs.Key -eq [Windows.Input.Key]::Escape -and -not $editorState.Busy) { $editorDialog.Close(); $keyArgs.Handled = $true } })
+    if ($RemotePath) {
+        $editorControls.RemotePathBox.Text = $RemotePath
+        $editorDialog.Add_ContentRendered({ & $openRemoteFile $RemotePath })
+    }
+    [void]$editorDialog.ShowDialog()
 }

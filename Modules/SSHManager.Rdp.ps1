@@ -81,36 +81,30 @@ function New-SSHManagerRdpLaunchPlan {
         [int]$Height = 0,
         [bool]$Fullscreen = $false,
         [bool]$Admin = $false,
-        [bool]$MultiMonitor = $false,
-        [string]$RdpFilePath = ''
+        [bool]$MultiMonitor = $false
     )
 
     if ([string]::IsNullOrWhiteSpace($HostName) -or $HostName -match '\s') { throw 'Host/IP RDP tidak valid.' }
     if ($Port -lt 1 -or $Port -gt 65535) { throw 'Port RDP harus 1–65535.' }
     $endpoint = Get-SSHManagerRdpEndpoint -HostName $HostName -Port $Port
     $arguments = New-Object 'Collections.Generic.List[string]'
-    $fileContent = ''
-    if (-not [string]::IsNullOrWhiteSpace($Username)) {
-        if ([string]::IsNullOrWhiteSpace($RdpFilePath)) { throw 'Path file .rdp wajib diisi bila username RDP digunakan.' }
-        # mstsc has no username switch; the .rdp file carries only non-secret connection settings.
-        $lines = @(
-            ('full address:s:{0}' -f $endpoint),
-            ('username:s:{0}' -f $Username.Trim()),
-            'prompt for credentials:i:0'
-        )
-        $fileContent = ($lines -join "`r`n") + "`r`n"
-        $arguments.Add($RdpFilePath)
-    }
+    # No .rdp file: opening one triggers mstsc's "Unknown remote connection" warning; /v alone does not.
     $arguments.Add(('/v:{0}' -f $endpoint))
     if ($Admin) { $arguments.Add('/admin') }
     if ($Fullscreen) { $arguments.Add('/f') }
     elseif ($Width -gt 0 -and $Height -gt 0) { $arguments.Add(('/w:{0}' -f $Width)); $arguments.Add(('/h:{0}' -f $Height)) }
     if ($MultiMonitor) { $arguments.Add('/multimon') }
+    # mstsc has no username switch; it prefills the login from UsernameHint under its per-server key.
+    $hintKeys = @()
+    if (-not [string]::IsNullOrWhiteSpace($Username)) {
+        $hintKeys = @($endpoint)
+        if ($Port -eq 3389) { $hintKeys += $HostName.Trim() }
+    }
     return [pscustomobject]@{
-        Endpoint       = $endpoint
-        Arguments      = [string[]]$arguments.ToArray()
-        RdpFilePath    = $(if ($fileContent) { $RdpFilePath } else { '' })
-        RdpFileContent = $fileContent
+        Endpoint     = $endpoint
+        Arguments    = [string[]]$arguments.ToArray()
+        UsernameHint = $Username.Trim()
+        HintKeys     = [string[]]$hintKeys
     }
 }
 
@@ -124,21 +118,18 @@ function Start-RdpConnection {
         [switch]$Fullscreen,
         [switch]$Admin,
         [switch]$MultiMonitor,
-        [string]$RdpFileRoot = '',
-        [string]$SessionName = 'session'
+        [string]$ServerRegistryRoot = 'HKCU:\Software\Microsoft\Terminal Server Client\Servers'
     )
 
     $mstsc = Get-Command mstsc.exe -ErrorAction SilentlyContinue
     if ($null -eq $mstsc) { throw 'mstsc.exe (Remote Desktop Connection) tidak ditemukan di Windows ini.' }
-    $rdpFile = ''
-    if (-not [string]::IsNullOrWhiteSpace($Username)) {
-        if ([string]::IsNullOrWhiteSpace($RdpFileRoot)) { $RdpFileRoot = Join-Path ([IO.Path]::GetTempPath()) 'ProperSSHManager-rdp' }
-        if (-not (Test-Path -LiteralPath $RdpFileRoot -PathType Container)) { New-Item -ItemType Directory -Path $RdpFileRoot -Force | Out-Null }
-        $safeName = ($SessionName -replace '[^A-Za-z0-9_.-]', '_')
-        $rdpFile = Join-Path $RdpFileRoot ('{0}.rdp' -f $safeName)
+    $plan = New-SSHManagerRdpLaunchPlan -HostName $HostName -Port $Port -Username $Username -Width $Width -Height $Height -Fullscreen ([bool]$Fullscreen) -Admin ([bool]$Admin) -MultiMonitor ([bool]$MultiMonitor)
+    foreach ($hintKey in $plan.HintKeys) {
+        # LiteralPath: IPv6 endpoints contain [ ] which -Path treats as wildcards.
+        $keyPath = Join-Path $ServerRegistryRoot $hintKey
+        if (-not (Test-Path -LiteralPath $keyPath)) { New-Item -Path $keyPath -Force | Out-Null }
+        Set-ItemProperty -LiteralPath $keyPath -Name 'UsernameHint' -Value $plan.UsernameHint
     }
-    $plan = New-SSHManagerRdpLaunchPlan -HostName $HostName -Port $Port -Username $Username -Width $Width -Height $Height -Fullscreen ([bool]$Fullscreen) -Admin ([bool]$Admin) -MultiMonitor ([bool]$MultiMonitor) -RdpFilePath $rdpFile
-    if ($plan.RdpFileContent) { [IO.File]::WriteAllText($plan.RdpFilePath, $plan.RdpFileContent, [Text.Encoding]::Unicode) }
     $startInfo = New-Object Diagnostics.ProcessStartInfo
     $startInfo.FileName = $mstsc.Source
     $startInfo.Arguments = Join-WindowsCommandLine -Arguments $plan.Arguments

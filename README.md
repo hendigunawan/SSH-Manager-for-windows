@@ -132,7 +132,20 @@ If **Tutup hanya tab manager setelah terminal dibuka** (`Close only the manager 
 
 ## SCP transfers
 
-1. Open **SCP Transfer** from the sidebar, the **SCP** button, or `Ctrl+Shift+S`.
+**SCP Transfer** opens a two-panel file manager in the style of WinSCP: this computer on the left, the server on the right.
+
+- Pick the server in the **SERVER** list. Double-click a folder (or `Enter`) to open it, `..`/`Backspace` goes up; type a path and press **Buka** to jump.
+- `Ctrl+C` / `Ctrl+X` / `Ctrl+V` (or right-click) copy, cut and paste: paste on the same panel copies or moves into the open folder, paste on the other panel uploads or downloads.
+- Toolbar per panel: up, home, refresh (`F5`), new folder (`F7`), rename (`F2`), delete (`Delete`). Local deletes go to the Recycle Bin; server deletes are permanent and ask for confirmation.
+- **Upload** sends the selected local items to the open server folder; **Download** brings the selected server items to the open local folder. Dragging between the panels, or from Windows Explorer onto the server panel, does the same. Folders are sent recursively.
+- Transfers run inside the app, with no terminal window: one SSH connection carries a `tar` stream (Windows `tar.exe` locally, `tar` on the server). A progress popup shows percent, size and speed, and **Batal** cancels (partly copied files can remain at the destination). The destination panel refreshes when the transfer finishes. **Batch multi-node...** still uses `scp.exe` in Windows Terminal.
+- **Open with WinSCP** (row **...** menu) looks for WinSCP in PATH, a running WinSCP, the usual install folders and the registry. If it is not found (for example a portable copy), it asks once for `WinSCP.exe` and remembers it (`App.WinScpPath` in `config.json`).
+- Each server listing or change is one short SSH call, so opening a folder can take a moment.
+- **Batch multi-node...** opens the multi-node form below.
+
+### Batch multi-node
+
+1. Open **SCP Transfer** from the sidebar, the **SCP** button, or `Ctrl+Shift+S`, then click **Batch multi-node...**.
 2. Check one or more nodes directly under **PILIH NODE**. SSH layouts do not limit this list. Connections supplies only an optional initial selection.
 3. Select **Upload** or **Download**.
 4. To upload multiple files, click **Pilih file...** (`Choose files...`) and select several files at once. The same local sources are sent to all selected nodes.

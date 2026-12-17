@@ -65,7 +65,7 @@ $script:MainWindow=[pscustomobject]@{IsVisible=$true}
 $script:CheckedHostIds=New-Object 'Collections.Generic.HashSet[string]';[void]$script:CheckedHostIds.Add('node-a')
 function Set-WorkspacePage { param($Page);$script:WorkspaceState.Page=$Page;$script:NavigationCalls.Add('Page:'+ $Page) }
 function Show-RemoteTextEditor { $script:NavigationCalls.Add('Editor');$script:WorkspaceState.RequestedPage='Scp';Invoke-WorkspaceNavigation 'Vpn' }
-function Show-ScpDialog { $script:NavigationCalls.Add('Scp');$script:WorkspaceState.RequestedPage='Connections' }
+function Show-ScpExplorer { $script:NavigationCalls.Add('Scp');$script:WorkspaceState.RequestedPage='Connections' }
 function Show-VpnManager { $script:NavigationCalls.Add('Vpn') }
 function Show-SettingsDialog { throw 'settings failure fixture' }
 function Show-ErrorMessage { param($Message,$Title); $script:NavigationCalls.Add('Error:'+ $Message) }

@@ -40,17 +40,20 @@ try {
 
     # 2. mstsc command line.
     $plan = New-SSHManagerRdpLaunchPlan -HostName '10.10.10.10' -Port 3389
-    Assert-Rdp (($plan.Arguments -join ' ') -eq '/v:10.10.10.10:3389' -and -not $plan.RdpFileContent) 'Minimal mstsc /v:HOST:PORT plan wrong.'
+    Assert-Rdp (($plan.Arguments -join ' ') -eq '/v:10.10.10.10:3389' -and @($plan.HintKeys).Count -eq 0) 'Minimal mstsc /v:HOST:PORT plan wrong.'
     $plan = New-SSHManagerRdpLaunchPlan -HostName '10.10.10.10' -Port 3390 -Fullscreen $true -Admin $true -MultiMonitor $true
     Assert-Rdp (($plan.Arguments -join ' ') -eq '/v:10.10.10.10:3390 /admin /f /multimon') 'Fullscreen/admin/multimon plan wrong.'
     $plan = New-SSHManagerRdpLaunchPlan -HostName 'win01' -Width 1600 -Height 900
     Assert-Rdp (($plan.Arguments -join ' ') -eq '/v:win01:3389 /w:1600 /h:900') 'Custom resolution plan wrong.'
     $plan = New-SSHManagerRdpLaunchPlan -HostName 'fe80::10' -Port 3389
     Assert-Rdp ($plan.Endpoint -eq '[fe80::10]:3389') 'IPv6 endpoint not bracketed.'
-    $rdpFile = Join-Path $testRoot 'win.rdp'
-    $plan = New-SSHManagerRdpLaunchPlan -HostName 'win01' -Username 'CORP\ops' -RdpFilePath $rdpFile
-    Assert-Rdp ($plan.Arguments[0] -eq $rdpFile -and $plan.Arguments[1] -eq '/v:win01:3389') 'Username plan does not pass the .rdp file first.'
-    Assert-Rdp ($plan.RdpFileContent -match 'username:s:CORP\\ops' -and $plan.RdpFileContent -match 'full address:s:win01:3389' -and $plan.RdpFileContent -notmatch '(?i)password') '.rdp file content wrong or contains a password.'
+    $plan = New-SSHManagerRdpLaunchPlan -HostName 'win01' -Username 'CORP\ops'
+    # A .rdp file argument makes mstsc show the "Unknown remote connection" warning; the plan must use /v only.
+    Assert-Rdp (($plan.Arguments -join ' ') -eq '/v:win01:3389' -and $plan.UsernameHint -eq 'CORP\ops') 'Username plan must not pass a .rdp file.'
+    Assert-Rdp ((@($plan.HintKeys) -join ',') -eq 'win01:3389,win01') 'UsernameHint keys wrong for default port.'
+    $plan = New-SSHManagerRdpLaunchPlan -HostName 'win01' -Port 3390 -Username 'ops'
+    Assert-Rdp ((@($plan.HintKeys) -join ',') -eq 'win01:3390') 'UsernameHint keys wrong for custom port.'
+    Assert-Rdp (@((New-SSHManagerRdpLaunchPlan -HostName 'win01').HintKeys).Count -eq 0) 'UsernameHint written without a username.'
     $failed = $false; try { [void](New-SSHManagerRdpLaunchPlan -HostName 'bad host' -Port 3389) } catch { $failed = $true }
     Assert-Rdp $failed 'Host with whitespace accepted.'
     $failed = $false; try { [void](New-SSHManagerRdpLaunchPlan -HostName 'h' -Port 70000) } catch { $failed = $true }
@@ -140,4 +143,4 @@ finally {
     try { [void](Remove-RdpCredential -HostName $credentialHost) } catch { }
     Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
-Write-Host 'PASS RDP: legacy migration, mstsc /v /f /multimon /admin /w /h, IPv6, .rdp without password, copy names, VPN override, async TCP probe (open/closed/timeout), VPN runspace, Credential Manager round trip, log format.'
+Write-Host 'PASS RDP: legacy migration, mstsc /v /f /multimon /admin /w /h, IPv6, no .rdp file (UsernameHint), copy names, VPN override, async TCP probe (open/closed/timeout), VPN runspace, Credential Manager round trip, log format.'

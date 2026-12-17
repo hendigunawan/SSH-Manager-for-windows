@@ -2,6 +2,17 @@
 
 **Language:** **English** | [Bahasa Indonesia](CHANGELOG_ID.md)
 
+## 1.11.0 — 2026-12-17
+
+- **SCP Transfer is now a two-panel file manager like WinSCP**: local folder on the left, server folder on the right, with size and date columns, folder navigation, new folder, rename, delete (local to Recycle Bin, server with confirmation), **Upload**/**Download** buttons, drag and drop between panels and from Windows Explorer, and WinSCP keys (`Enter`, `Backspace`, `F2`, `F5`, `F7`, `Delete`). Server listings run without freezing the window. The previous multi-node form is still available through **Batch multi-node...**.
+- Explorer transfers no longer open Windows Terminal. They run in the app as a `tar` stream over one SSH connection, with a progress popup (percent, size, speed) and a **Batal** (cancel) button. Batch multi-node transfers still use `scp.exe` in Windows Terminal.
+- Double-clicking a file in the explorer's server panel opens it in the remote editor as a popup over the SCP page (Esc or close returns, unsaved changes are asked about). Server listings retry up to 3 times when the SSH connection drops while opening (exit 255).
+- Copy, cut and paste in the SCP explorer (`Ctrl+C` / `Ctrl+X` / `Ctrl+V` or right-click). Paste goes into the folder the panel shows: on the same panel it copies or moves there (a copy never overwrites, a clash becomes `name - copy.ext`; a move refuses an existing name); on the other panel it uploads or downloads.
+- **Open with WinSCP** now also finds WinSCP through the registry, App Paths and a running WinSCP. When it still cannot find it (portable copies), it asks once for `WinSCP.exe` and remembers the path in `App.WinScpPath`.
+- Double-clicking a host on Connections now opens RDP for RDP-only hosts (it used to fail with "Host yang dipilih tidak memiliki SSH"). SSH hosts still open SSH.
+- RDP opens directly without the "Caution: Unknown remote connection" warning. The app no longer passes a `.rdp` file to `mstsc`; the RDP username is prefilled through mstsc's own `UsernameHint` registry value. Clipboard, printer and smart-card redirection follow your normal Remote Desktop defaults.
+- Added **Open with WinSCP** to the row **...** menu of SSH hosts. It connects the host's VPN first and opens WinSCP over SFTP with the host's user, port and private key. WinSCP asks for the password itself; passwords are never put on the command line.
+
 ## 1.10.0 — 2026-10-23
 
 - Fixed the crash when using the **...** row menu on Connections (`Exception calling "ShowDialog"… The property 'SelectedItem' cannot be found on this object`). The menu built `GetNewClosure()` handlers in which `$script:HostGrid` was `$null`, and it called functions that did not exist or ignored the row. Every action now resolves the host by ID and targets the clicked row.

@@ -33,6 +33,9 @@ $script:Errors = New-Object 'Collections.Generic.List[string]'
 function Connect-SelectedHosts { param([object[]]$HostEntries) $script:Calls.Add('Ssh:' + $HostEntries[0].Id) }
 function Start-RdpLaunchBatch { param([object[]]$Hosts, [string]$VpnOverride) $script:Calls.Add('Rdp:' + $Hosts[0].Id + ':' + $VpnOverride) }
 function Test-RdpHosts { param([object[]]$Hosts) $script:Calls.Add('TestRdp:' + $Hosts[0].Id) }
+function Get-SSHManagerWinScpPath { return 'C:\WinSCP\WinSCP.exe' }
+function Ensure-SSHManagerVpnForHost { param($HostEntry) $script:VpnHost = $HostEntry.Id }
+function Start-Process { param($FilePath, $ArgumentList) $script:Calls.Add('WinScp:' + $script:VpnHost + ':' + $ArgumentList) }
 function Invoke-WorkspaceNavigation { param([string]$Page) $script:Calls.Add($Page + ':' + @(Get-WorkspacePreferredHosts)[0].Id) }
 function Get-SelectedHostEntries { return @() }
 function Edit-Host { param($HostEntry) $script:Calls.Add('Edit:' + $HostEntry.Id) }
@@ -62,8 +65,8 @@ $script:MainWindow.Content = $button
 $script:MainWindow.Show()
 try {
     $expected = @{
-        both = @('Ssh', 'Rdp', 'TestRdp', 'Scp', 'Editor', 'Edit', 'Duplicate', 'Delete')
-        ssh  = @('Ssh', 'Scp', 'Editor', 'Edit', 'Duplicate', 'Delete')
+        both = @('Ssh', 'Rdp', 'TestRdp', 'Scp', 'WinScp', 'Editor', 'Edit', 'Duplicate', 'Delete')
+        ssh  = @('Ssh', 'Scp', 'WinScp', 'Editor', 'Edit', 'Duplicate', 'Delete')
         rdp  = @('Rdp', 'TestRdp', 'Edit', 'Duplicate', 'Delete')
     }
     foreach ($round in 1..20) {
@@ -89,6 +92,11 @@ try {
     $script:Calls.Clear()
     Invoke-HostRowAction -Action 'Rdp' -HostId 'both' -Context 'Connections'
     Assert-Menu ($script:Calls[0] -eq 'Rdp:both:__HOST__') 'Connections RDP action ignored the VPN selection.'
+    $script:Calls.Clear()
+    Invoke-HostRowAction -Action 'WinScp' -HostId 'both'
+    Assert-Menu ($script:Calls[0] -eq 'WinScp:both:sftp://ops@10.10.10.1:22/') ('WinSCP launch wrong: ' + $script:Calls[0])
+    $keyHost = [pscustomobject]@{ HostName = 'fe80::5'; Port = 2222; Username = 'a@b'; AuthType = 'PrivateKey'; KeyPath = 'C:\k ey\id' }
+    Assert-Menu (((New-SSHManagerWinScpArguments -HostEntry $keyHost) -join '|') -eq 'sftp://a%40b@[fe80::5]:2222/|/privatekey=C:\k ey\id') 'WinSCP arguments wrong for key/IPv6 host.'
     Invoke-HostRowAction -Action 'Edit' -HostId 'missing'
     Assert-Menu ($script:Warnings.Count -eq 1) 'Missing host did not produce a friendly warning.'
 

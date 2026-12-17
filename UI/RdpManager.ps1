@@ -343,14 +343,13 @@ function Complete-RdpLaunch {
         if ($answer -eq [Windows.MessageBoxResult]::No) { $toLaunch = $reachable }
         if ($toLaunch.Count -eq 0) { Complete-RdpOperation; Set-Status 'Tidak ada host RDP yang terjangkau.' '#EF4444' $details; return }
     }
-    $rdpRoot = Join-Path $script:Paths.DataRoot 'rdp'
     $opened = 0
     $errors = New-Object 'Collections.Generic.List[string]'
     foreach ($hostEntry in $toLaunch) {
         $endpoint = '{0}:{1}' -f $hostEntry.HostName, (Get-SSHManagerRdpPort $hostEntry)
         try {
             Set-Status ('Membuka RDP {0}...' -f $hostEntry.Name) '#38BDF8'
-            [void](Start-RdpConnection -HostName ([string]$hostEntry.HostName) -Port (Get-SSHManagerRdpPort $hostEntry) -Username ([string](Get-SSHManagerHostValue $hostEntry 'RdpUsername')) -Width ([int](Get-SSHManagerHostValue $hostEntry 'RdpWidth' 0)) -Height ([int](Get-SSHManagerHostValue $hostEntry 'RdpHeight' 0)) -Fullscreen:([bool](Get-SSHManagerHostValue $hostEntry 'RdpFullscreen' $true)) -Admin:([bool](Get-SSHManagerHostValue $hostEntry 'RdpAdmin' $false)) -MultiMonitor:([bool](Get-SSHManagerHostValue $hostEntry 'RdpMultiMonitor' $false)) -RdpFileRoot $rdpRoot -SessionName ([string]$hostEntry.Id))
+            [void](Start-RdpConnection -HostName ([string]$hostEntry.HostName) -Port (Get-SSHManagerRdpPort $hostEntry) -Username ([string](Get-SSHManagerHostValue $hostEntry 'RdpUsername')) -Width ([int](Get-SSHManagerHostValue $hostEntry 'RdpWidth' 0)) -Height ([int](Get-SSHManagerHostValue $hostEntry 'RdpHeight' 0)) -Fullscreen:([bool](Get-SSHManagerHostValue $hostEntry 'RdpFullscreen' $true)) -Admin:([bool](Get-SSHManagerHostValue $hostEntry 'RdpAdmin' $false)) -MultiMonitor:([bool](Get-SSHManagerHostValue $hostEntry 'RdpMultiMonitor' $false)))
             $hostEntry.LastConnectedAt = (Get-Date).ToString('o')
             Set-RdpHostStatus ([string]$hostEntry.Id) 'Sesi dibuka' '#34D399'
             Write-SSHManagerLog -Component 'RDP' -Action 'Launch' -HostName $endpoint -Message ('mstsc dibuka untuk {0}' -f $hostEntry.Name)

@@ -126,7 +126,20 @@ Jika opsi **Tutup hanya tab manager setelah terminal dibuka** aktif, aplikasi WP
 
 ## Transfer SCP
 
-1. Buka **SCP Transfer** melalui sidebar, tombol **SCP**, atau `Ctrl+Shift+S`.
+**SCP Transfer** membuka file manager dua panel seperti WinSCP: komputer ini di kiri, server di kanan.
+
+- Pilih server di daftar **SERVER**. Double-click folder (atau `Enter`) untuk membukanya, `..`/`Backspace` naik satu folder; ketik path lalu tekan **Buka** untuk langsung ke sana.
+- `Ctrl+C` / `Ctrl+X` / `Ctrl+V` (atau klik kanan) untuk copy, cut, dan paste: paste di panel yang sama menyalin atau memindahkan ke folder yang terbuka, paste di panel seberang menjadi upload atau download.
+- Toolbar tiap panel: naik, home, refresh (`F5`), folder baru (`F7`), rename (`F2`), hapus (`Delete`). Hapus di lokal masuk Recycle Bin; hapus di server bersifat permanen dan selalu dikonfirmasi.
+- **Upload** mengirim item lokal yang dipilih ke folder server yang terbuka; **Download** mengambil item server yang dipilih ke folder lokal yang terbuka. Menarik item antar panel, atau dari Windows Explorer ke panel server, melakukan hal yang sama. Folder dikirim recursive.
+- Transfer berjalan di dalam aplikasi tanpa jendela terminal: satu koneksi SSH membawa stream `tar` (`tar.exe` Windows di lokal, `tar` di server). Popup progres menampilkan persen, ukuran, dan kecepatan; **Batal** menghentikan transfer (file yang baru terkirim sebagian bisa tertinggal di tujuan). Panel tujuan diperbarui setelah transfer selesai. **Batch multi-node...** tetap memakai `scp.exe` di Windows Terminal.
+- **Open with WinSCP** (menu **...** baris host) mencari WinSCP di PATH, WinSCP yang sedang berjalan, folder instalasi umum, dan registry. Bila tidak ketemu (misalnya versi portable), aplikasi meminta `WinSCP.exe` sekali lalu mengingatnya (`App.WinScpPath` di `config.json`).
+- Setiap listing atau perubahan di server adalah satu panggilan SSH singkat, jadi membuka folder bisa butuh sesaat.
+- **Batch multi-node...** membuka form multi-node di bawah ini.
+
+### Batch multi-node
+
+1. Buka **SCP Transfer** melalui sidebar, tombol **SCP**, atau `Ctrl+Shift+S`, lalu klik **Batch multi-node...**.
 2. Centang satu atau beberapa node langsung pada daftar **PILIH NODE**. Jumlah node tidak dibatasi oleh layout SSH. Pilihan dari Connections hanya menjadi pilihan awal.
 3. Pilih **Upload** atau **Download**.
 4. Untuk upload banyak file, klik **Pilih file...** lalu pilih beberapa file sekaligus. Sumber lokal yang sama dikirim ke semua node pilihan.

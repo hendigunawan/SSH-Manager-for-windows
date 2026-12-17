@@ -9,6 +9,7 @@ $script:ConfigVersion = 1
 . (Join-Path $PSScriptRoot 'SSHManager.Logging.ps1')
 . (Join-Path $PSScriptRoot 'SSHManager.Rdp.ps1')
 . (Join-Path $PSScriptRoot 'SSHManager.RdpCredential.ps1')
+. (Join-Path $PSScriptRoot 'SSHManager.RemoteFiles.ps1')
 
 function Get-SSHManagerPaths {
     param([string]$ApplicationRoot)
@@ -48,6 +49,7 @@ function New-SSHManagerDefaultConfig {
             ConnectTimeoutSeconds     = 8
             VpnConnectTimeoutSeconds  = 30
             SearchIncludesNotes       = $true
+            WinScpPath                = ''
         }
         Hosts       = @()
         VpnProfiles = @()
@@ -577,6 +579,60 @@ function Join-WindowsCommandLine {
         $builder.ToString()
     }
     return ($quoted -join ' ')
+}
+
+function Get-SSHManagerWinScpPath {
+    param([string]$Configured = '')
+    $candidates = New-Object 'Collections.Generic.List[string]'
+    if ($Configured) { $candidates.Add([Environment]::ExpandEnvironmentVariables($Configured)) }
+    $command = Get-Command WinSCP.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -ne $command) { $candidates.Add($command.Source) }
+    # A running WinSCP (portable copies included) tells us exactly where it lives.
+    foreach ($process in @(Get-Process WinSCP -ErrorAction SilentlyContinue)) { try { if ($process.Path) { $candidates.Add($process.Path) } } catch {} }
+    foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles, (Join-Path ([string]$env:LOCALAPPDATA) 'Programs'))) {
+        if (-not [string]::IsNullOrWhiteSpace($root)) { $candidates.Add((Join-Path $root 'WinSCP\WinSCP.exe')) }
+    }
+    $registryValues = @(
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\WinSCP.exe'; Name = '(default)' },
+        @{ Path = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\App Paths\WinSCP.exe'; Name = '(default)' },
+        @{ Path = 'Registry::HKEY_CLASSES_ROOT\WinSCP.Url\shell\open\command'; Name = '(default)' }
+    )
+    foreach ($entry in $registryValues) {
+        try {
+            $value = [string](Get-ItemProperty -LiteralPath $entry.Path -ErrorAction Stop).($entry.Name)
+            $match = [regex]::Match($value, '(?i)"?([^"]*WinSCP\.exe)')
+            if ($match.Success) { $candidates.Add($match.Groups[1].Value) }
+        } catch {}
+    }
+    foreach ($uninstallRoot in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
+        foreach ($key in @(Get-ChildItem -LiteralPath $uninstallRoot -ErrorAction SilentlyContinue)) {
+            try {
+                $item = Get-ItemProperty -LiteralPath $key.PSPath -ErrorAction Stop
+                if ($null -eq $item.PSObject.Properties['DisplayName'] -or [string]$item.DisplayName -notlike '*WinSCP*') { continue }
+                if ($item.PSObject.Properties['InstallLocation'] -and $item.InstallLocation) { $candidates.Add((Join-Path ([string]$item.InstallLocation) 'WinSCP.exe')) }
+            } catch {}
+        }
+    }
+    foreach ($candidate in $candidates) {
+        if (-not [string]::IsNullOrWhiteSpace($candidate) -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
+    }
+    return ''
+}
+
+function New-SSHManagerWinScpArguments {
+    param([Parameter(Mandatory = $true)]$HostEntry)
+    $hostName = ([string]$HostEntry.HostName).Trim()
+    if ([string]::IsNullOrWhiteSpace($hostName) -or $hostName -match '\s') { throw 'Host/IP SSH tidak valid.' }
+    if ($hostName.Contains(':') -and -not $hostName.StartsWith('[')) { $hostName = '[{0}]' -f $hostName }
+    $user = ([string](Get-SSHManagerHostValue $HostEntry 'Username')).Trim()
+    $userPart = if ($user) { '{0}@' -f [Uri]::EscapeDataString($user) } else { '' }
+    # Passwords are never put on the command line (visible to other processes); WinSCP asks for them itself.
+    $arguments = @(('sftp://{0}{1}:{2}/' -f $userPart, $hostName, [int](Get-SSHManagerHostValue $HostEntry 'Port' 22)))
+    $keyPath = [string](Get-SSHManagerHostValue $HostEntry 'KeyPath')
+    if ([string](Get-SSHManagerHostValue $HostEntry 'AuthType') -eq 'PrivateKey' -and -not [string]::IsNullOrWhiteSpace($keyPath)) {
+        $arguments += ('/privatekey={0}' -f [Environment]::ExpandEnvironmentVariables($keyPath))
+    }
+    return [string[]]$arguments
 }
 
 function Initialize-SSHManagerAskPass {
@@ -1165,6 +1221,19 @@ Export-ModuleMember -Function @(
     'Connect-SSHManagerVpn',
     'Disconnect-SSHManagerVpn',
     'Join-WindowsCommandLine',
+    'Get-SSHManagerWinScpPath',
+    'New-SSHManagerWinScpArguments',
+    'New-SSHManagerRemoteListScript',
+    'ConvertFrom-SSHManagerRemoteList',
+    'New-SSHManagerRemoteOperationScript',
+    'Start-SSHManagerRemoteScript',
+    'Stop-SSHManagerRemoteScript',
+    'Receive-SSHManagerRemoteScript',
+    'New-SSHManagerTarTransferPlan',
+    'New-SSHManagerRemoteScriptStartInfo',
+    'Start-SSHManagerStreamTransfer',
+    'Stop-SSHManagerStreamTransfer',
+    'Complete-SSHManagerStreamTransfer',
     'Initialize-SSHManagerAskPass',
     'Invoke-SSHManagerRemoteDirectoryList',
     'Start-SSHManagerLayout',
